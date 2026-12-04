@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>画像のデジタル化体験エディタ（拡大キャンバス・開閉パネル版） - 中学校 技術科Web教材</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome アイコン -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap');
+
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+            line-height: 1.6;
+            touch-action: manipulation;
+        }
+
+        /* ふりがな（ルビ） */
+        ruby rt {
+            font-size: 0.65em;
+            color: #2563eb;
+            font-weight: 700;
+        }
+
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #2563eb; }
+
+        /* Chromebook向けスライダー */
+        input[type="range"] { height: 14px; touch-action: none; }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            border: 3px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+        }
+
+        /* ドット絵キャンバス：指やタッチペンでなぞり描きしやすい設定 */
+        #pixel-editor-canvas {
+            touch-action: none;
+            cursor: crosshair;
+        }
+
+        button, select, a { touch-action: manipulation; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-slate-50 text-slate-900">
+
+    <!-- ==================== 固定ヘッダー ==================== -->
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 px-3 sm:px-4 pt-1 pb-2 shadow-sm">
+        <!-- 上部著作権表示（薄く配置） -->
+        <div class="max-w-7xl mx-auto flex justify-end">
+            <span class="text-[10px] tracking-wider text-slate-400/70 font-medium select-none">© t-suzuki</span>
+        </div>
+
+        <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+            <!-- 左：タイトル -->
+            <div class="flex items-center space-x-2.5 min-w-0">
+                <div class="bg-blue-600 text-white p-2 rounded-xl shadow-sm flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-table-cells text-base sm:text-lg"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-sm sm:text-lg lg:text-xl font-black tracking-tight text-slate-900 flex items-center gap-2 truncate">
+                        <span class="truncate"><ruby>画像<rt>がぞう</rt></ruby>のデジタル<ruby>化<rt>か</rt></ruby><ruby>体験<rt>たいけん</rt></ruby>エディタ</span>
+                        <span class="text-[11px] bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-full font-bold hidden xl:inline-block shrink-0">中学校 技術科「情報の技術」教材</span>
+                    </h1>
+                </div>
+            </div>
+
+            <!-- 右上：アクションバー ＆ 右パネル開閉ボタン ＆ 全画面ボタン -->
+            <div class="flex items-center space-x-1.5 shrink-0">
+                <button type="button" onclick="drawSampleArt()" class="bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 text-xs sm:text-sm font-black px-2.5 sm:px-3 py-1.5 rounded-lg border border-amber-500 shadow-xs transition flex items-center gap-1">
+                    <span>💡</span><span class="hidden sm:inline">見本を描く</span>
+                </button>
+                <button type="button" id="undo-btn" onclick="undoCanvas()" class="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-800 text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-300 transition flex items-center gap-1 disabled:opacity-40">
+                    <span>↩️</span><span class="hidden md:inline">元に戻す</span>
+                </button>
+                <button type="button" onclick="clearCanvasGrid()" class="bg-rose-100 hover:bg-rose-200 active:scale-95 text-rose-900 text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-1.5 rounded-lg border border-rose-300 transition flex items-center gap-1">
+                    <span>🗑️</span><span class="hidden md:inline">全消去</span>
+                </button>
+                <button type="button" onclick="downloadPngImage()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-black px-2.5 sm:px-3 py-1.5 rounded-lg shadow transition flex items-center gap-1">
+                    <span>💾</span><span class="hidden sm:inline">画像保存</span>
+                </button>
+                <button type="button" id="header-drawer-btn" onclick="toggleRightDrawer()" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs sm:text-sm font-black px-2.5 sm:px-3 py-1.5 rounded-lg shadow transition flex items-center gap-1">
+                    <i class="fa-solid fa-table-columns"></i>
+                    <span id="header-drawer-label" class="hidden sm:inline">データ解説を閉じる</span>
+                </button>
+                <button id="fullscreen-btn" title="全画面表示の切替" class="bg-slate-100 hover:bg-slate-200 active:bg-slate-300 px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 font-bold transition flex items-center gap-1 shrink-0">
+                    <i class="fa-solid fa-expand text-xs sm:text-sm"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== メインコンテンツ領域 ==================== -->
+    <main class="flex-grow max-w-[1440px] w-full mx-auto px-3 sm:px-4 py-3 space-y-4">
+
+        <!-- メインワークスペース（左ツールバー + 拡大キャンバス + 開閉バー付き右解説パネル） -->
+        <div class="flex flex-col lg:flex-row gap-3 items-stretch">
+
+            <!-- ===== 左カラム：コンパクト操作パネル（幅固定） ===== -->
+            <div class="lg:w-[310px] shrink-0 bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex flex-col justify-between space-y-3">
+
+                <!-- 1. ツール選択 -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
+                    <div class="text-xs font-black text-slate-900">
+                        🛠️ 1. ツール<ruby>選択<rt>せんたく</rt></ruby>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1 text-[11px] font-black">
+                        <button type="button" id="tool-pen-btn" onclick="setTool('pen')" class="bg-blue-600 text-white rounded-xl py-2 px-1 shadow flex flex-col items-center gap-0.5 transition">
+                            <span class="text-sm">✏️</span><span>ペン</span>
+                        </button>
+                        <button type="button" id="tool-eraser-btn" onclick="setTool('eraser')" class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 transition">
+                            <span class="text-sm">🧹</span><span>消しゴム</span>
+                        </button>
+                        <button type="button" id="tool-fill-btn" onclick="setTool('fill')" class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 transition">
+                            <span class="text-sm">🪣</span><span>塗りつぶし</span>
+                        </button>
+                        <button type="button" id="tool-eyedropper-btn" onclick="setTool('eyedropper')" class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 transition">
+                            <span class="text-sm">🧪</span><span>スポイト</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. 色の選択（量子化） -->
+                <div class="bg-amber-50/70 border-2 border-amber-200 rounded-xl p-2.5 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-amber-950">
+                            🎨 2. <ruby>色<rt>いろ</rt></ruby>の<ruby>選択<rt>せんたく</rt></ruby>（<ruby>量子化<rt>りょうしか</rt></ruby>）
+                        </span>
+                        <label class="flex items-center gap-1 bg-white border border-amber-300 px-2 py-0.5 rounded-lg text-[10px] font-black text-slate-700 cursor-pointer">
+                            <span>自由色:</span>
+                            <input type="color" id="custom-color-picker" value="#E74C3C" class="w-4 h-4 border-0 p-0 bg-transparent cursor-pointer">
+                        </label>
+                    </div>
+
+                    <!-- パレット -->
+                    <div id="palette-container" class="grid grid-cols-6 gap-1.5"></div>
+
+                    <!-- 選択中カラーの HEX / RGB 表示 -->
+                    <div class="bg-white border border-amber-300 rounded-lg px-2.5 py-1 flex items-center justify-between text-[11px] font-mono font-bold text-slate-800">
+                        <div class="flex items-center gap-1.5">
+                            <span id="current-color-swatch" class="w-3.5 h-3.5 rounded border border-slate-400 inline-block" style="background-color:#E74C3C;"></span>
+                            <span id="current-hex-text">#E74C3C</span>
+                        </div>
+                        <span id="current-rgb-text" class="text-blue-700">RGB(231,76,60)</span>
+                    </div>
+                </div>
+
+                <!-- 3. 解像度の変更（標本化：5段階） -->
+                <div class="bg-blue-50/70 border-2 border-blue-200 rounded-xl p-2.5 space-y-2">
+                    <div class="text-xs font-black text-blue-950">
+                        📐 3. <ruby>解像度<rt>かいぞうど</rt></ruby>（<ruby>標本化<rt>ひょうほんか</rt></ruby>・5<ruby>段階<rt>だんかい</rt></ruby>）
+                    </div>
+
+                    <input type="range" id="grid-stage-slider" min="1" max="5" step="1" value="3" class="w-full bg-slate-200 rounded-lg appearance-none cursor-pointer">
+
+                    <div class="grid grid-cols-5 gap-1 text-center">
+                        <button type="button" onclick="setGridStage(1)" id="stage-btn-1" class="bg-white border border-slate-300 rounded-lg py-1 text-[10px] font-black text-slate-700 hover:bg-blue-100 transition">
+                            4×4<br><span class="text-[8px] text-slate-400">極小</span>
+                        </button>
+                        <button type="button" onclick="setGridStage(2)" id="stage-btn-2" class="bg-white border border-slate-300 rounded-lg py-1 text-[10px] font-black text-slate-700 hover:bg-blue-100 transition">
+                            8×8<br><span class="text-[8px] text-slate-400">粗い</span>
+                        </button>
+                        <button type="button" onclick="setGridStage(3)" id="stage-btn-3" class="bg-blue-600 border border-blue-600 rounded-lg py-1 text-[10px] font-black text-white shadow transition">
+                            16×16<br><span class="text-[8px] text-blue-100">標準</span>
+                        </button>
+                        <button type="button" onclick="setGridStage(4)" id="stage-btn-4" class="bg-white border border-slate-300 rounded-lg py-1 text-[10px] font-black text-slate-700 hover:bg-blue-100 transition">
+                            32×32<br><span class="text-[8px] text-slate-400">細かい</span>
+                        </button>
+                        <button type="button" onclick="setGridStage(5)" id="stage-btn-5" class="bg-white border border-slate-300 rounded-lg py-1 text-[10px] font-black text-slate-700 hover:bg-blue-100 transition">
+                            64×64<br><span class="text-[8px] text-slate-400">高精細</span>
+                        </button>
+                    </div>
+                    <div id="resolution-desc-label" class="text-center text-[11px] font-black text-blue-900 bg-white rounded-lg py-1 border border-blue-200">
+                        16 × 16 マス（標準 - 256画素）
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== 中央カラム：広々デザイン領域（残りの幅をすべて活用） ===== -->
+            <div class="flex-1 min-w-0 bg-slate-900 text-white border-2 border-slate-700 rounded-2xl p-3 sm:p-4 shadow-md flex flex-col justify-between items-center space-y-2.5">
+                <!-- 表示設定ヘッダー -->
+                <div class="w-full flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                    <span class="text-amber-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-paintbrush"></i> デザインキャンバス（指・ペンでなぞって描画）
+                    </span>
+                    <button type="button" id="grid-toggle-btn" onclick="toggleGridLines()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded-lg font-black text-xs shadow transition">
+                        🌐 マス目（格子）表示: ON
+                    </button>
+                </div>
+
+                <!-- 拡大された描画キャンバス本体 -->
+                <div class="flex-grow flex items-center justify-center w-full py-1">
+                    <div class="bg-white p-2 sm:p-2.5 rounded-2xl border-2 border-slate-500 shadow-inner flex items-center justify-center">
+                        <canvas id="pixel-editor-canvas" width="512" height="512" class="w-[290px] h-[290px] sm:w-[410px] sm:h-[410px] xl:w-[470px] xl:h-[470px] block transition-all duration-200"></canvas>
+                    </div>
+                </div>
+
+                <!-- 選択中マスの座標と画素色データ表示（横並びコンパクト） -->
+                <div class="w-full bg-slate-800 border border-slate-600 rounded-xl px-3.5 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 text-sky-300">
+                        <span>選択中のマス：</span>
+                        <span id="hover-coord-text" class="font-mono font-black text-white">X: - , Y: -</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-amber-300">
+                        <span>画素の色データ：</span>
+                        <span id="hover-color-text" class="font-mono font-black text-white">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== 開閉トグルバー（縦型ハンドルバー） ===== -->
+            <button type="button" id="drawer-handle-bar" onclick="toggleRightDrawer()" title="右側のデータ・解説パネルを開閉" class="bg-slate-200 hover:bg-blue-600 text-slate-800 hover:text-white border border-slate-300 hover:border-blue-600 rounded-xl lg:w-9 py-2 lg:py-0 px-3 lg:px-0 flex lg:flex-col items-center justify-center gap-1.5 font-black text-xs shadow-xs transition shrink-0 cursor-pointer">
+                <i id="drawer-handle-icon" class="fa-solid fa-chevron-right text-sm"></i>
+                <span id="drawer-handle-text" class="lg:[writing-mode:vertical-rl] tracking-widest">データ解説を閉じる</span>
+            </button>
+
+            <!-- ===== 右カラム：画像データ量・グラフ・配列データ（デフォルト：開／バーで開閉） ===== -->
+            <div id="right-info-drawer" class="lg:w-[340px] shrink-0 bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex flex-col justify-between space-y-3 transition-all duration-200">
+
+                <!-- 📊 画像データ量の計算テーブル -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-slate-900">
+                            📊 <ruby>画像<rt>がぞう</rt></ruby>データ<ruby>量<rt>りょう</rt></ruby>の<ruby>計算<rt>けいさん</rt></ruby>
+                        </span>
+                        <div class="flex gap-1 text-[10px] font-black">
+                            <button type="button" id="depth-24-btn" onclick="setBitDepth(24)" class="bg-blue-600 text-white px-2 py-0.5 rounded">24bit(フル)</button>
+                            <button type="button" id="depth-1-btn" onclick="setBitDepth(1)" class="bg-white text-slate-700 border border-slate-300 px-2 py-0.5 rounded">1bit(白黒)</button>
+                        </div>
+                    </div>
+
+                    <table class="w-full text-left border-collapse text-[11px] border border-slate-300 rounded-lg overflow-hidden">
+                        <tbody class="divide-y divide-slate-200 font-bold">
+                            <tr class="bg-white">
+                                <td class="p-1.5 text-slate-600">解像度（画素数）</td>
+                                <td id="calc-pixels-cell" class="p-1.5 text-right font-black text-slate-900">16 × 16 = 256 画素</td>
+                            </tr>
+                            <tr class="bg-slate-50">
+                                <td class="p-1.5 text-slate-600">1画素のデータ量</td>
+                                <td id="calc-bpp-cell" class="p-1.5 text-right text-slate-800">24 ビット（3 バイト）</td>
+                            </tr>
+                            <tr class="bg-blue-50">
+                                <td class="p-1.5 text-blue-950 font-black">合計容量（非圧縮）</td>
+                                <td id="calc-total-bytes-cell" class="p-1.5 text-right font-black text-blue-700 text-xs">768 バイト</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Chart.js グラフ：5段階の解像度別データ容量比較 -->
+                <div class="bg-white border border-slate-200 rounded-xl p-2">
+                    <div class="text-[10px] font-black text-slate-600 text-center mb-1">
+                        📈 5段階の解像度ごとのデータ容量（バイト）比較
+                    </div>
+                    <div class="h-28 relative">
+                        <canvas id="resolution-chart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 💻 コンピュータ内部の記憶データ（HEX / 2進数配列） -->
+                <div class="bg-slate-900 text-emerald-300 rounded-xl p-2.5 border-2 border-slate-700 space-y-1">
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span class="font-black text-amber-300">💻 <ruby>内部<rt>ないぶ</rt></ruby>の<ruby>記憶<rt>きおく</rt></ruby>データ配列</span>
+                        <span id="array-format-label" class="text-[9px] bg-slate-800 text-sky-300 px-1.5 py-0.5 rounded border border-slate-600 font-bold">HEX数値配列</span>
+                    </div>
+                    <div id="hex-array-output" class="font-mono text-[10px] leading-tight overflow-auto max-h-28 bg-slate-950 p-2 rounded-lg border border-slate-800 select-all">
+                        データを生成中...
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 下段：📖 デジタル化のしくみ（標本化・量子化・符号化の学習解説カード） -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+            <h2 class="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2 border-b border-slate-200 pb-2">
+                <span>📖</span> デジタル<ruby>化<rt>か</rt></ruby>のしくみ（<ruby>標本化<rt>ひょうほんか</rt></ruby>・<ruby>量子化<rt>りょうしか</rt></ruby>・<ruby>符号化<rt>ふごうか</rt></ruby>）
+            </h2>
+            <div class="grid md:grid-cols-3 gap-4 text-xs sm:text-sm">
+                <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 space-y-1">
+                    <h3 class="font-black text-blue-950 text-sm sm:text-base">1. <ruby>標本化<rt>ひょうほんか</rt></ruby>（サンプリング）</h3>
+                    <p class="text-slate-700 font-medium leading-relaxed">
+                        画像の連続した「形」を、縦横の格子状（<strong><ruby>画素<rt>がそ</rt></ruby>／ピクセル</strong>）に細かく区切って取り出すこと。マス目を細かく（高解像度に）するほど元の絵に近くなります。
+                    </p>
+                </div>
+                <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-1">
+                    <h3 class="font-black text-amber-950 text-sm sm:text-base">2. <ruby>量子化<rt>りょうしか</rt></ruby>（クオンタイズ）</h3>
+                    <p class="text-slate-700 font-medium leading-relaxed">
+                        区切った1つひとつのマス目の「色」を、<strong>RGB（赤・緑・青）の数値</strong>に置き換えること。フルカラーでは各色を <strong>0〜255の256段階（8ビット）</strong>で表現します。
+                    </p>
+                </div>
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 space-y-1">
+                    <h3 class="font-black text-emerald-950 text-sm sm:text-base">3. <ruby>符号化<rt>ふごうか</rt></ruby>（エンコード）</h3>
+                    <p class="text-slate-700 font-medium leading-relaxed">
+                        数値に置き換えた色のデータを、コンピュータが処理・記憶できる<strong>「0と1」の2進数（HEX16進数表記など）の列</strong>に変換して記録することです。
+                    </p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== 固定フッター ==================== -->
+    <footer class="bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5 text-xs text-slate-600">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 font-bold">
+            <span>🖼️ <ruby>標本化<rt>ひょうほんか</rt></ruby>（格子分割）→ <ruby>量子化<rt>りょうしか</rt></ruby>（RGB数値化）→ <ruby>符号化<rt>ふごうか</rt></ruby>（0と1データ化）</span>
+            <span class="text-slate-400">© t-suzuki</span>
+        </div>
+    </footer>
+
+    <!-- ==================== JavaScript メインロジック ==================== -->
+    <script>
+        // ---------- 1. 状態管理 ----------
+        const STAGE_CONFIG = {
+            1: { size: 4,  label: '極小',   desc: '4 × 4 マス (極小 - 16画素)' },
+            2: { size: 8,  label: '粗い',   desc: '8 × 8 マス (粗い - 64画素)' },
+            3: { size: 16, label: '標準',   desc: '16 × 16 マス (標準 - 256画素)' },
+            4: { size: 32, label: '細かい', desc: '32 × 32 マス (細かい - 1,024画素)' },
+            5: { size: 64, label: '高精細', desc: '64 × 64 マス (超高精細 - 4,096画素)' }
+        };
+
+        const PRESET_COLORS = [
+            { name: '黒',     hex: '#1E293B' },
+            { name: '白',     hex: '#FFFFFF' },
+            { name: '赤',     hex: '#E74C3C' },
+            { name: '橙',     hex: '#F39C12' },
+            { name: '黄',     hex: '#F1C40F' },
+            { name: '緑',     hex: '#2ECC71' },
+            { name: '水色',   hex: '#38BDF8' },
+            { name: '青',     hex: '#2563EB' },
+            { name: '紫',     hex: '#9B59B6' },
+            { name: '桃',     hex: '#F472B6' },
+            { name: '茶',     hex: '#8D5524' },
+            { name: '灰',     hex: '#94A3B8' }
+        ];
+
+        let currentStage = 3;
+        let gridN = 16;
+        let selectedHex = '#E74C3C';
+        let currentTool = 'pen';      // 'pen' | 'eraser' | 'fill' | 'eyedropper'
+        let showGridLines = true;
+        let bitDepth = 24;              // 24 (フルカラー) または 1 (白黒2色)
+        let pixelMatrix = [];           // [row][col] = '#HEX'
+        let undoStack = [];
+        let isDrawing = false;
+        let isRightDrawerOpen = true;   // デフォルトは開いている状態
+        let resolutionChartInstance = null;
+
+        // ---------- 2. 右側解説パネルの開閉（デフォルト開・バーで開閉） ----------
+        function toggleRightDrawer() {
+            isRightDrawerOpen = !isRightDrawerOpen;
+            const drawer = document.getElementById('right-info-drawer');
+            const handleIcon = document.getElementById('drawer-handle-icon');
+            const handleText = document.getElementById('drawer-handle-text');
+            const headerLabel = document.getElementById('header-drawer-label');
+            const canvasEl = document.getElementById('pixel-editor-canvas');
+
+            if (isRightDrawerOpen) {
+                drawer.classList.remove('hidden');
+                handleIcon.className = 'fa-solid fa-chevron-right text-sm';
+                handleText.innerText = 'データ解説を閉じる';
+                headerLabel.innerText = 'データ解説を閉じる';
+                // 通常サイズに戻す
+                canvasEl.className = 'w-[290px] h-[290px] sm:w-[410px] sm:h-[410px] xl:w-[470px] xl:h-[470px] block transition-all duration-200';
+                setTimeout(() => {
+                    if (resolutionChartInstance) resolutionChartInstance.resize();
+                }, 50);
+            } else {
+                drawer.classList.add('hidden');
+                handleIcon.className = 'fa-solid fa-chevron-left text-sm';
+                handleText.innerText = 'データ解説を開く';
+                headerLabel.innerText = 'データ解説を開く';
+                // 右パネルを閉じた分、キャンバスをさらに大きく拡大！
+                canvasEl.className = 'w-[310px] h-[310px] sm:w-[470px] sm:h-[470px] xl:w-[540px] xl:h-[540px] block transition-all duration-200';
+            }
+        }
+
+        // ---------- 3. ユーティリティ関数 ----------
+        function createWhiteMatrix(n) {
+            return Array.from({ length: n }, () => Array(n).fill('#FFFFFF'));
+        }
+
+        function cloneMatrix(mat) {
+            return mat.map(row => [...row]);
+        }
+
+        function saveUndoState() {
+            undoStack.push(cloneMatrix(pixelMatrix));
+            if (undoStack.length > 25) undoStack.shift();
+            updateUndoButton();
+        }
+
+        function updateUndoButton() {
+            const btn = document.getElementById('undo-btn');
+            if (btn) btn.disabled = (undoStack.length === 0);
+        }
+
+        function undoCanvas() {
+            if (undoStack.length === 0) return;
+            pixelMatrix = undoStack.pop();
+            updateUndoButton();
+            updateAllViews();
+        }
+
+        function hexToRgb(hex) {
+            const clean = hex.replace('#', '');
+            const r = parseInt(clean.substring(0, 2), 16) || 0;
+            const g = parseInt(clean.substring(2, 4), 16) || 0;
+            const b = parseInt(clean.substring(4, 6), 16) || 0;
+            return { r, g, b };
+        }
+
+        // ---------- 4. ツール・色・解像度の操作 ----------
+        function setTool(tool) {
+            currentTool = tool;
+            const tools = ['pen', 'eraser', 'fill', 'eyedropper'];
+            tools.forEach(t => {
+                const btn = document.getElementById(`tool-${t}-btn`);
+                if (!btn) return;
+                if (t === tool) {
+                    btn.className = 'bg-blue-600 text-white rounded-xl py-2 px-1 shadow flex flex-col items-center gap-0.5 transition';
+                } else {
+                    btn.className = 'bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 transition';
+                }
+            });
+        }
+
+        function selectColor(hex) {
+            selectedHex = hex.toUpperCase();
+            document.getElementById('custom-color-picker').value = selectedHex;
+            const { r, g, b } = hexToRgb(selectedHex);
+            document.getElementById('current-color-swatch').style.backgroundColor = selectedHex;
+            document.getElementById('current-hex-text').innerText = selectedHex;
+            document.getElementById('current-rgb-text').innerText = `RGB(${r},${g},${b})`;
+
+            if (currentTool === 'eraser' || currentTool === 'eyedropper') {
+                setTool('pen');
+            }
+            renderPalette();
+        }
+
+        function renderPalette() {
+            const container = document.getElementById('palette-container');
+            container.innerHTML = '';
+            PRESET_COLORS.forEach(c => {
+                const isSelected = (selectedHex === c.hex.toUpperCase() && currentTool !== 'eraser');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.title = `${c.name} (${c.hex})`;
+                btn.onclick = () => selectColor(c.hex);
+                btn.className = isSelected
+                    ? 'h-7 rounded-lg border-2 border-blue-600 ring-2 ring-blue-300 shadow-xs transition transform scale-105'
+                    : 'h-7 rounded-lg border border-slate-400 hover:scale-105 transition';
+                btn.style.backgroundColor = c.hex;
+                container.appendChild(btn);
+            });
+        }
+
+        function setGridStage(stage) {
+            const newStage = Math.max(1, Math.min(5, stage));
+            const newN = STAGE_CONFIG[newStage].size;
+
+            if (pixelMatrix.length > 0 && pixelMatrix.length !== newN) {
+                saveUndoState();
+                const oldN = pixelMatrix.length;
+                const resized = createWhiteMatrix(newN);
+                for (let r = 0; r < newN; r++) {
+                    for (let c = 0; c < newN; c++) {
+                        const srcR = Math.min(oldN - 1, Math.floor((r / newN) * oldN));
+                        const srcC = Math.min(oldN - 1, Math.floor((c / newN) * oldN));
+                        resized[r][c] = pixelMatrix[srcR][srcC];
+                    }
+                }
+                pixelMatrix = resized;
+            } else if (pixelMatrix.length === 0) {
+                pixelMatrix = createWhiteMatrix(newN);
+            }
+
+            currentStage = newStage;
+            gridN = newN;
+            document.getElementById('grid-stage-slider').value = currentStage;
+            document.getElementById('resolution-desc-label').innerText = STAGE_CONFIG[currentStage].desc;
+
+            for (let i = 1; i <= 5; i++) {
+                const btn = document.getElementById(`stage-btn-${i}`);
+                const sub = btn.querySelector('span');
+                if (i === currentStage) {
+                    btn.className = 'bg-blue-600 border border-blue-600 rounded-lg py-1 text-[10px] font-black text-white shadow transition';
+                    if (sub) sub.className = 'text-[8px] text-blue-100';
+                } else {
+                    btn.className = 'bg-white border border-slate-300 rounded-lg py-1 text-[10px] font-black text-slate-700 hover:bg-blue-100 transition';
+                    if (sub) sub.className = 'text-[8px] text-slate-400';
+                }
+            }
+
+            updateAllViews();
+        }
+
+        function toggleGridLines() {
+            showGridLines = !showGridLines;
+            const btn = document.getElementById('grid-toggle-btn');
+            if (showGridLines) {
+                btn.className = 'bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded-lg font-black text-xs shadow transition';
+                btn.innerText = '🌐 マス目（格子）表示: ON';
+            } else {
+                btn.className = 'bg-slate-700 hover:bg-slate-600 text-slate-300 px-3 py-1 rounded-lg font-black text-xs border border-slate-500 transition';
+                btn.innerText = '🌐 マス目（格子）表示: OFF';
+            }
+            renderEditorCanvas();
+        }
+
+        function setBitDepth(depth) {
+            bitDepth = depth;
+            const b24 = document.getElementById('depth-24-btn');
+            const b1 = document.getElementById('depth-1-btn');
+            if (depth === 24) {
+                b24.className = 'bg-blue-600 text-white px-2 py-0.5 rounded';
+                b1.className = 'bg-white text-slate-700 border border-slate-300 px-2 py-0.5 rounded';
+            } else {
+                b1.className = 'bg-slate-900 text-white px-2 py-0.5 rounded';
+                b24.className = 'bg-white text-slate-700 border border-slate-300 px-2 py-0.5 rounded';
+            }
+            updateAllViews();
+        }
+
+        function clearCanvasGrid() {
+            saveUndoState();
+            pixelMatrix = createWhiteMatrix(gridN);
+            updateAllViews();
+        }
+
+        // ---------- 5. 💡 見本を描く ----------
+        let sampleCycle = 0;
+        function drawSampleArt() {
+            saveUndoState();
+            const mat = createWhiteMatrix(gridN);
+            const patternType = sampleCycle % 3;
+            sampleCycle++;
+
+            for (let r = 0; r < gridN; r++) {
+                for (let c = 0; c < gridN; c++) {
+                    const nx = (c + 0.5) / gridN;
+                    const ny = (r + 0.5) / gridN;
+
+                    if (patternType === 0) {
+                        const dx = (nx - 0.5) * 2.1;
+                        const dy = (ny - 0.56) * 2.2;
+                        if (dx * dx + dy * dy <= 0.68) {
+                            mat[r][c] = '#E74C3C';
+                            if (nx >= 0.30 && nx <= 0.38 && ny >= 0.40 && ny <= 0.52) {
+                                mat[r][c] = '#FFFFFF';
+                            }
+                        }
+                        if (ny >= 0.14 && ny <= 0.28 && nx >= 0.47 && nx <= 0.53) {
+                            mat[r][c] = '#8D5524';
+                        }
+                        if (ny >= 0.16 && ny <= 0.26 && nx > 0.53 && nx <= 0.68) {
+                            mat[r][c] = '#2ECC71';
+                        }
+                    } else if (patternType === 1) {
+                        const x = (nx - 0.5) * 2.4;
+                        const y = (0.46 - ny) * 2.4;
+                        const eq = Math.pow(x * x + y * y - 0.55, 3) - x * x * Math.pow(y, 3);
+                        if (eq <= 0) mat[r][c] = '#F472B6';
+                    } else {
+                        const dx = nx - 0.5;
+                        const dy = ny - 0.5;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist <= 0.44) {
+                            mat[r][c] = '#F1C40F';
+                            if (ny >= 0.32 && ny <= 0.44 && ((nx >= 0.32 && nx <= 0.40) || (nx >= 0.60 && nx <= 0.68))) {
+                                mat[r][c] = '#1E293B';
+                            }
+                            if (dist >= 0.22 && dist <= 0.30 && ny >= 0.54) {
+                                mat[r][c] = '#E74C3C';
+                            }
+                        }
+                    }
+                }
+            }
+
+            pixelMatrix = mat;
+            updateAllViews();
+        }
+
+        // ---------- 6. 塗りつぶし（バケツ） ----------
+        function floodFill(startR, startC, replacementHex) {
+            const targetHex = pixelMatrix[startR][startC];
+            if (targetHex === replacementHex) return;
+
+            const queue = [[startR, startC]];
+            const visited = new Set([`${startR},${startC}`]);
+
+            while (queue.length > 0) {
+                const [r, c] = queue.shift();
+                pixelMatrix[r][c] = replacementHex;
+
+                const neighbors = [
+                    [r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]
+                ];
+                for (const [nr, nc] of neighbors) {
+                    if (nr >= 0 && nr < gridN && nc >= 0 && nc < gridN) {
+                        const key = `${nr},${nc}`;
+                        if (!visited.has(key) && pixelMatrix[nr][nc] === targetHex) {
+                            visited.add(key);
+                            queue.push([nr, nc]);
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- 7. Canvas描画 ＆ タッチ・マウス操作 ----------
+        const canvas = document.getElementById('pixel-editor-canvas');
+        const ctx = canvas.getContext('2d');
+
+        function renderEditorCanvas() {
+            const size = canvas.width;
+            const cellSize = size / gridN;
+            ctx.clearRect(0, 0, size, size);
+
+            for (let r = 0; r < gridN; r++) {
+                for (let c = 0; c < gridN; c++) {
+                    const hex = pixelMatrix[r][c] || '#FFFFFF';
+                    ctx.fillStyle = (bitDepth === 1 && hex !== '#FFFFFF') ? '#1E293B' : hex;
+                    ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
+
+                    if (showGridLines && gridN <= 32) {
+                        ctx.strokeStyle = gridN <= 16 ? 'rgba(148, 163, 184, 0.65)' : 'rgba(148, 163, 184, 0.35)';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(c * cellSize, r * cellSize, cellSize, cellSize);
+                    }
+                }
+            }
+        }
+
+        function getCellFromPointer(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const c = Math.floor(((clientX - rect.left) / rect.width) * gridN);
+            const r = Math.floor(((clientY - rect.top) / rect.height) * gridN);
+            if (r >= 0 && r < gridN && c >= 0 && c < gridN) {
+                return { r, c };
+            }
+            return null;
+        }
+
+        function updateHoverInspector(cell) {
+            if (!cell) return;
+            const hex = pixelMatrix[cell.r][cell.c];
+            const { r, g, b } = hexToRgb(hex);
+            document.getElementById('hover-coord-text').innerText = `X: ${cell.c + 1} , Y: ${cell.r + 1}`;
+            document.getElementById('hover-color-text').innerText = `${hex} / RGB(${r},${g},${b})`;
+        }
+
+        function applyToolAtCell(cell, isStartStroke) {
+            if (!cell) return;
+            updateHoverInspector(cell);
+
+            if (currentTool === 'eyedropper') {
+                if (isStartStroke) {
+                    selectColor(pixelMatrix[cell.r][cell.c]);
+                }
+                return;
+            }
+
+            if (currentTool === 'fill') {
+                if (isStartStroke) {
+                    saveUndoState();
+                    floodFill(cell.r, cell.c, selectedHex);
+                    updateAllViews();
+                }
+                return;
+            }
+
+            const newHex = currentTool === 'eraser' ? '#FFFFFF' : selectedHex;
+            if (pixelMatrix[cell.r][cell.c] !== newHex) {
+                if (isStartStroke) saveUndoState();
+                pixelMatrix[cell.r][cell.c] = newHex;
+                updateAllViews();
+            } else if (isStartStroke) {
+                saveUndoState();
+            }
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            isDrawing = true;
+            canvas.setPointerCapture(e.pointerId);
+            const cell = getCellFromPointer(e.clientX, e.clientY);
+            applyToolAtCell(cell, true);
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            const cell = getCellFromPointer(e.clientX, e.clientY);
+            updateHoverInspector(cell);
+            if (!isDrawing) return;
+            e.preventDefault();
+            applyToolAtCell(cell, false);
+        });
+
+        canvas.addEventListener('pointerup', (e) => {
+            isDrawing = false;
+            if (canvas.hasPointerCapture(e.pointerId)) {
+                canvas.releasePointerCapture(e.pointerId);
+            }
+        });
+
+        canvas.addEventListener('pointercancel', () => {
+            isDrawing = false;
+        });
+
+        // ---------- 8. データ量計算・配列出力・Chart.js更新 ----------
+        function updateAllViews() {
+            renderEditorCanvas();
+
+            const totalPixels = gridN * gridN;
+            const totalBits = totalPixels * bitDepth;
+            const totalBytes = Math.ceil(totalBits / 8);
+
+            document.getElementById('calc-pixels-cell').innerText = `${gridN} × ${gridN} = ${totalPixels.toLocaleString()} 画素`;
+            if (bitDepth === 24) {
+                document.getElementById('calc-bpp-cell').innerText = '24 ビット（3 バイト）';
+                document.getElementById('array-format-label').innerText = 'HEX数値配列（16進数）';
+            } else {
+                document.getElementById('calc-bpp-cell').innerText = '1 ビット（白黒2色）';
+                document.getElementById('array-format-label').innerText = '0と1配列（2進数）';
+            }
+            document.getElementById('calc-total-bytes-cell').innerText = `${totalBytes.toLocaleString()} バイト`;
+
+            const previewLimit = Math.min(gridN, 16);
+            const lines = [];
+            for (let r = 0; r < previewLimit; r++) {
+                const rowSlice = pixelMatrix[r].slice(0, previewLimit);
+                if (bitDepth === 24) {
+                    lines.push(`[${rowSlice.join(', ')}]`);
+                } else {
+                    lines.push(rowSlice.map(h => (h === '#FFFFFF' ? '0' : '1')).join(' '));
+                }
+            }
+            if (gridN > previewLimit) {
+                lines.push(`...（以下 ${gridN - previewLimit} 行 × ${gridN} 列のデータが続く）`);
+            }
+            document.getElementById('hex-array-output').innerText = lines.join('\n');
+
+            updateResolutionChart();
+        }
+
+        function initResolutionChart() {
+            const ctxChart = document.getElementById('resolution-chart').getContext('2d');
+            resolutionChartInstance = new Chart(ctxChart, {
+                type: 'bar',
+                data: {
+                    labels: ['4×4', '8×8', '16×16', '32×32', '64×64'],
+                    datasets: [{
+                        label: 'データ容量 (バイト)',
+                        data: [48, 192, 768, 3072, 12288],
+                        backgroundColor: ['#94a3b8', '#94a3b8', '#2563eb', '#94a3b8', '#94a3b8'],
+                        borderRadius: 6,
+                        barThickness: 24
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 150 },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { font: { size: 9, weight: 'bold' } } },
+                        x: { ticks: { font: { family: 'Noto Sans JP', size: 10, weight: 'bold' } } }
+                    }
+                }
+            });
+        }
+
+        function updateResolutionChart() {
+            if (!resolutionChartInstance) return;
+            const sizes = [4, 8, 16, 32, 64].map(n => Math.ceil((n * n * bitDepth) / 8));
+            const colors = [1, 2, 3, 4, 5].map(st => (st === currentStage ? '#2563eb' : '#cbd5e1'));
+            resolutionChartInstance.data.datasets[0].data = sizes;
+            resolutionChartInstance.data.datasets[0].backgroundColor = colors;
+            resolutionChartInstance.update();
+        }
+
+        // ---------- 9. PNG画像保存 ＆ イベント登録 ----------
+        function downloadPngImage() {
+            const exportCanvas = document.createElement('canvas');
+            const scale = Math.max(8, Math.floor(384 / gridN));
+            exportCanvas.width = gridN * scale;
+            exportCanvas.height = gridN * scale;
+            const exCtx = exportCanvas.getContext('2d');
+
+            for (let r = 0; r < gridN; r++) {
+                for (let c = 0; c < gridN; c++) {
+                    const hex = pixelMatrix[r][c] || '#FFFFFF';
+                    exCtx.fillStyle = (bitDepth === 1 && hex !== '#FFFFFF') ? '#1E293B' : hex;
+                    exCtx.fillRect(c * scale, r * scale, scale, scale);
+                }
+            }
+
+            const link = document.createElement('a');
+            link.download = `digital-dot-art_${gridN}x${gridN}.png`;
+            link.href = exportCanvas.toDataURL('image/png');
+            link.click();
+
+            if (typeof confetti === 'function') {
+                confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
+            }
+        }
+
+        document.getElementById('grid-stage-slider').addEventListener('input', (e) => {
+            setGridStage(parseInt(e.target.value, 10));
+        });
+
+        document.getElementById('custom-color-picker').addEventListener('input', (e) => {
+            selectColor(e.target.value);
+        });
+
+        document.getElementById('fullscreen-btn').addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        });
+
+        // ---------- 10. 初期起動 ----------
+        window.onload = function() {
+            initResolutionChart();
+            setGridStage(3);
+            selectColor('#E74C3C');
+            updateUndoButton();
+            drawSampleArt();
+            undoStack = [];
+            updateUndoButton();
+        };
+    </script>
+</body>
+</html>
